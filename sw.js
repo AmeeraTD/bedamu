@@ -1,5 +1,5 @@
 // Offline support. Uses the network first, so new versions show up straight away.
-const CACHE = 'bedamu-v2';
+const CACHE = 'bedamu-v3';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'core.js', 'store.js', 'icon.svg', 'manifest.webmanifest'];
 
 self.addEventListener('install', e => {

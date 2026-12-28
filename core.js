@@ -20,6 +20,10 @@ export function formatMoney(cents) {
   return `${cents < 0 ? '-' : ''}Rs ${rupees}.${String(abs % 100).padStart(2, '0')}`;
 }
 
+// Spots card, account and phone numbers: 10 or more digits, even with spaces or dashes between.
+// A safety net, not a guarantee.
+export const hasLongNumber = value => /\p{Nd}(?:[ -]?\p{Nd}){9,}/u.test(value);
+
 // Leftover cents go one each to the first people, so shares always add up.
 export function splitEqual(cents, ids) {
   const base = Math.floor(cents / ids.length);

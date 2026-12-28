@@ -1,4 +1,4 @@
-import { newId, parseMoney, formatMoney, splitEqual, summarize, whoPaysWhom, cleanEvent, encodeShare, decodeShare } from './core.js';
+import { newId, hasLongNumber, parseMoney, formatMoney, splitEqual, summarize, whoPaysWhom, cleanEvent, encodeShare, decodeShare } from './core.js';
 import { allEvents, getEvent, putEvent, removeEvent, changeEvent, importEvents, onOtherTabChange } from './store.js';
 
 const app = document.getElementById('app');
@@ -19,8 +19,8 @@ function h(tag, props = {}, ...children) {
   return el;
 }
 const ICONS = {
-  plus: 'M12 5v14M5 12h14', back: 'M15 5l-7 7 7 7', close: 'M6 6l12 12M18 6L6 18', check: 'M5 12.5l4.5 4.5L19 7.5',
-  share: 'M12 15V4M8 7.5L12 3.5l4 4M5 12v7h14v-7', arrow: 'M5 12h14M13 6l6 6-6 6', lock: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3',
+  plus: 'M12 5v14M5 12h14', alert: 'M12 4l9 16H3zM12 10v4M12 17v.1', back: 'M15 5l-7 7 7 7', close: 'M6 6l12 12M18 6L6 18', check: 'M5 12.5l4.5 4.5L19 7.5',
+  file: 'M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6', share: 'M12 15V4M8 7.5L12 3.5l4 4M5 12v7h14v-7', arrow: 'M5 12h14M13 6l6 6-6 6', lock: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3',
 };
 function icon(name) {
   const ns = 'http://www.w3.org/2000/svg';
@@ -72,6 +72,14 @@ function today() {
 const showDay = s => new Date(s + 'T00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 const showTime = ms => new Date(ms).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
+const privacyNote = () => h('p', { class: 'privacy' }, icon('lock'),
+  h('span', {}, 'Don\'t add bank account, card or PIN numbers. Anyone with the share link can see what you write.'));
+const NUMBER_BLOCKED = 'That looks like a card, account or phone number. Remove it, because anyone with the share link could see it.';
+
+// Remembers when the last backup was downloaded. Backups always hold every event.
+const lastBackup = () => { try { return Number(localStorage.getItem('bedamu-backup')) || 0; } catch { return 0; } };
+const needsBackup = event => event.expenses.length > 0 && event.updatedAt > lastBackup();
+
 let toastTimer;
 function toast(msg) {
   const el = document.getElementById('toast');
@@ -82,11 +90,11 @@ function toast(msg) {
 }
 
 // Opens a dialog. onSubmit returns an error message to stay open, or nothing to close.
-function dialog({ title, body, submit, danger, onSubmit }) {
+function dialog({ title, body, submit, danger, side, onSubmit }) {
   const error = h('p', { class: 'error', role: 'alert' });
   const ok = h('button', { type: 'submit', class: danger ? 'danger' : 'primary' }, submit);
   const close = () => { box.close(); box.remove(); };
-  const box = h('dialog', { 'aria-label': title, onclose: () => box.remove() },
+  const box = h('dialog', { class: side ? 'drawer' : '', 'aria-label': title, onclose: () => box.remove() },
     h('form', {
       noValidate: true,
       oninput: () => { error.textContent = ''; },
@@ -124,6 +132,7 @@ async function homePage() {
   const events = (await allEvents()).sort((a, b) => b.updatedAt - a.updatedAt);
   const file = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: () => restore(file) });
   const create = () => button([icon('plus'), 'New event'], newEvent, 'accent');
+  const unsaved = events.filter(needsBackup).length;
   return [
     h('div', { class: 'bar' }, h('span', { class: 'brand' }, h('img', { src: 'icon.svg', alt: '', width: 32, height: 32 }), h('span', { lang: 'si' }, 'බෙදමු'))),
     h('header', { class: 'hero' },
@@ -142,11 +151,13 @@ async function homePage() {
               : h('span', { class: 'tag ok' }, 'Settled')),
         h('span', { class: 'event-end' }, stack(e.members), h('span', { class: 'money' }, formatMoney(total)))));
     })),
-    h('section', { class: 'card backup' },
-      h('div', {}, h('h2', {}, icon('lock'), 'Your data stays here'),
-        h('p', { class: 'muted' }, 'Events are saved only in this browser. Clearing browser data deletes them, so keep a backup.')),
+    h('section', { class: `card backup${unsaved ? ' due' : ''}` },
+      h('div', {}, h('h2', {}, icon('lock'), unsaved ? 'Time for a backup' : 'Your data stays here'),
+        h('p', { class: 'muted' }, unsaved
+          ? `${plural(unsaved, 'event has', 'events have')} changes since your last backup. Clearing browser data deletes everything, so save a copy.`
+          : 'Events are saved only in this browser and stay after a refresh. Clearing browser data deletes them, so keep a backup.')),
       h('div', { class: 'row' },
-        events.length > 0 && button('Download backup', () => backup(events)),
+        events.length > 0 && button('Download backup', backup, unsaved ? 'primary' : ''),
         button('Restore backup', () => file.click()), file)),
   ];
 }
@@ -178,10 +189,11 @@ function newEvent() {
   dialog({
     title: 'New event', submit: 'Create event',
     body: [field('Event name', name),
-      h('div', { class: 'joined' }, field('Who is in?', person), button('Add', addPerson)), chips, hint],
+      h('div', { class: 'joined' }, field('Who is in?', person), button('Add', addPerson)), chips, hint, privacyNote()],
     onSubmit: async () => {
       if (person.value.trim() && !addPerson()) return hint.textContent;
       if (!name.value.trim()) return 'Enter an event name.';
+      if ([name.value, ...names].some(hasLongNumber)) return NUMBER_BLOCKED;
       if (names.length < 2) return 'Add at least two people.';
       const event = {
         id: newId(), name: name.value.trim(), updatedAt: Date.now(),
@@ -194,10 +206,15 @@ function newEvent() {
   });
 }
 
-function backup(events) {
+async function backup() {
+  let events;
+  try { events = await allEvents(); } catch { return toast('Cannot read your saved events'); }
   const url = URL.createObjectURL(new Blob([JSON.stringify({ app: 'bedamu', version: 1, events })], { type: 'application/json' }));
   h('a', { href: url, download: `bedamu-backup-${today()}.json` }).click();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
+  try { localStorage.setItem('bedamu-backup', String(Date.now())); } catch { /* the reminder just stays */ }
+  toast('Backup downloaded. Keep it somewhere private.');
+  await render();
 }
 
 async function restore(input) {
@@ -223,6 +240,19 @@ async function restore(input) {
 
 // ---------- Event (organizer and read-only share view) ----------
 
+const confirmUndo = (event, p, nameOf) => dialog({
+  title: 'Undo this payment?', submit: 'Undo payment', danger: true,
+  body: h('p', {}, `${formatMoney(p.cents)} from ${nameOf.get(p.from)} to ${nameOf.get(p.to)} will count as unpaid again.`),
+  onSubmit: () => change(event.id, ev => { ev.payments = ev.payments.filter(x => x.id !== p.id); }),
+});
+const confirmDelete = event => dialog({
+  title: 'Are you sure?', submit: 'Yes, delete', danger: true,
+  body: h('p', {}, 'You are about to delete ', h('strong', {}, event.name), ` with ${plural(event.members.length, 'person', 'people')} and ${plural(event.expenses.length, 'expense', 'expenses')}. This cannot be undone.`),
+  onSubmit: async () => { await removeEvent(event.id); location.hash = '#/'; },
+});
+const checkNote = () => h('p', { class: 'note check' }, icon('alert'),
+  h('span', {}, h('strong', {}, 'Check with the organizer before you pay.'), ' Anyone can make a link like this, so confirm the amount first.'));
+
 let openTab = 'settle';
 
 function eventPage(event, editable) {
@@ -241,6 +271,7 @@ function eventPage(event, editable) {
   bar.style.width = `${paid + left ? (paid / (paid + left)) * 100 : 0}%`;
 
   const settle = [
+    !editable && transfers.length > 0 && checkNote(),
     !event.expenses.length && !event.payments.length
       ? empty('🧾', 'Nothing to settle yet', editable ? 'Add the first expense and the payments work themselves out.' : 'No expenses have been added.', editable && add('primary'))
       : !transfers.length ? empty('🎉', 'All settled', 'Nobody owes anything.')
@@ -254,11 +285,7 @@ function eventPage(event, editable) {
         h('span', { class: 'pic ok', 'aria-hidden': 'true' }, icon('check')),
         h('span', { class: 'grow' }, h('strong', {}, `${nameOf.get(p.from)} paid ${nameOf.get(p.to)}`), h('small', {}, showDay(p.date))),
         h('div', { class: 'amount' }, h('strong', {}, formatMoney(p.cents)),
-          editable && button('Undo', () => dialog({
-            title: 'Undo this payment?', submit: 'Undo payment', danger: true,
-            body: h('p', {}, `${formatMoney(p.cents)} from ${nameOf.get(p.from)} to ${nameOf.get(p.to)} will count as unpaid again.`),
-            onSubmit: () => change(event.id, ev => { ev.payments = ev.payments.filter(x => x.id !== p.id); }),
-          }), 'small')))))),
+          editable && button('Undo', () => confirmUndo(event, p, nameOf), 'small')))))),
   ];
 
   const byDay = new Map();
@@ -290,13 +317,7 @@ function eventPage(event, editable) {
           p.balance !== 0 && h('small', { class: p.balance > 0 ? 'good' : 'bad' }, p.balance > 0 ? 'gets back' : 'owes')),
         h('span', { class: 'balance', 'aria-hidden': 'true' }, fill));
     })),
-    editable && h('div', { class: 'row spread' },
-      button('Edit people', () => editPeople(event)),
-      button('Delete event', () => dialog({
-        title: `Delete ${event.name}?`, submit: 'Delete event', danger: true,
-        body: h('p', {}, 'This removes the event from this browser and cannot be undone.'),
-        onSubmit: async () => { await removeEvent(event.id); location.hash = '#/'; },
-      }), 'danger-text')),
+    editable && h('div', { class: 'row spread' }, button('Edit people', () => editPeople(event))),
   ];
 
   const panels = { settle, expenses, people: everyone };
@@ -314,7 +335,9 @@ function eventPage(event, editable) {
     h('div', { class: 'bar' },
       editable ? h('a', { href: '#/', class: 'back' }, icon('back'), 'All events')
         : h('span', { class: 'brand' }, h('img', { src: 'icon.svg', alt: '', width: 32, height: 32 }), h('span', { lang: 'si' }, 'බෙදමු')),
-      editable && button([icon('share'), 'Share'], () => share(event))),
+      editable && h('div', { class: 'row' },
+        event.expenses.length > 0 && button([icon('file'), 'PDF'], () => printReport(event), '', { 'aria-label': 'Download PDF', title: 'Download PDF' }),
+        button([icon('share'), 'Share'], () => share(event)))),
     h('div', { class: 'layout' },
       h('div', { class: 'side' },
         h('header', { class: 'hero' },
@@ -326,11 +349,168 @@ function eventPage(event, editable) {
             h('p', {}, left ? `${formatMoney(left)} still to be paid` : 'Everything is paid')),
           editable && add()),
         !editable && h('p', { class: 'note' }, icon('lock'), h('span', {}, 'Read-only copy. Ask the organizer for a new link to see later changes.')),
-        h('p', { class: 'muted updated' }, `Updated ${showTime(event.updatedAt)}`)),
+        h('p', { class: 'muted updated' }, `Updated ${showTime(event.updatedAt)}`),
+        editable && needsBackup(event) && h('p', { class: 'muted updated' }, 'Changed since your last backup. ', button('Back up now', backup, 'link'))),
       h('div', { class: 'content' }, h('div', { class: 'tabs', role: 'group', 'aria-label': 'Sections' }, tabs), panel,
+        editable && h('div', { class: 'delete-row' }, button('Delete event', () => confirmDelete(event), 'danger-text')),
         !editable && h('p', { class: 'center' }, h('a', { href: '#/' }, 'Split your own expenses')))),
     editable && event.expenses.length > 0 && h('div', { class: 'fab' }, add()),
   ];
+}
+
+// ---------- Desktop layout (wide windows only; phones and tablets use the pages above) ----------
+
+const wide = matchMedia('(min-width: 1100px)');
+const brand = () => h('span', { class: 'brand' }, h('img', { src: 'icon.svg', alt: '', width: 32, height: 32 }), h('span', { lang: 'si' }, 'බෙදමු'));
+function restoreButton(cls = '') {
+  const file = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: () => restore(file) });
+  return [button('Restore backup', () => file.click(), cls), file];
+}
+
+function deskLanding() {
+  const person = (name, i) => h('span', { class: 'who' }, avatar(name, i), h('span', {}, name));
+  const example = h('div', { class: 'demo', role: 'img', 'aria-label': 'Example: Ella trip, Rs 63,400 spent by 4 people. Kasuni sends Nimal Rs 14,350 and Priya sends Nimal Rs 8,950.' },
+    h('strong', {}, 'Ella trip'), h('p', { class: 'total' }, 'Rs 63,400.00'), h('p', {}, 'spent by 4 people'),
+    h('div', { class: 'card flush' }, h('table', {},
+      h('thead', {}, h('tr', {}, h('th', {}, 'Person'), h('th', {}, 'Sends to'), h('th', { class: 'num' }, 'Amount'))),
+      h('tbody', {}, [['කසුනි', 3, 'Rs 14,350.00'], ['Priya', 2, 'Rs 8,950.00']].map(([name, i, amount]) =>
+        h('tr', {}, h('td', {}, person(name, i)), h('td', {}, person('Nimal', 0)), h('td', { class: 'num strong' }, amount)))))));
+  const step = (n, title, detail) => h('li', {}, h('span', { class: 'step', 'aria-hidden': 'true' }, n), h('h2', {}, title), h('p', { class: 'muted' }, detail));
+  const how = h('section', { class: 'steps' }, h('ol', { 'aria-label': 'How it works' },
+    step('1', 'Add your people', 'Type their names. Nobody needs to sign up or install anything.'),
+    step('2', 'Add what was paid', 'Split it equally or by exact amounts. Every cent is counted.'),
+    step('3', 'Share one link', 'Friends open it and see what they owe. They can\'t change your event.')));
+  const privacy = h('section', { class: 'privacy-band' }, h('h2', {}, 'Your expenses stay on your device'),
+    h('p', { class: 'muted' }, 'Events are saved in this browser, not on a server. A share link holds a copy of that one event, so only send it to people you trust. Download a backup to keep your events safe.'));
+  // Buttons, not #links: the address after # is used to open events.
+  const jump = (label, target) => button(label, () => target.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }), 'plain');
+  return [h('div', { class: 'landing' },
+    h('header', { class: 'topnav' }, brand(), h('div', { class: 'row' }, jump('How it works', how), jump('Privacy', privacy), restoreButton())),
+    h('section', { class: 'intro' },
+      h('div', {}, h('h1', {}, 'Share the costs, settle in rupees'),
+        h('p', { class: 'lead' }, 'Add what everyone paid on a trip, a party or at home. See exactly who sends money to whom.'),
+        button([icon('plus'), 'New event'], newEvent, 'accent big'),
+        h('p', { class: 'muted' }, 'Free, with no account and no limits.')),
+      example),
+    how, privacy)];
+}
+
+// The event itself: the same for the organizer's dashboard and the read-only page.
+function deskEvent(event, editable) {
+  const { total, people } = summarize(event);
+  const nameOf = new Map(event.members.map(m => [m.id, m.name]));
+  const indexOf = new Map(event.members.map((m, i) => [m.id, i]));
+  const who = id => h('span', { class: 'who' }, avatar(nameOf.get(id), indexOf.get(id)), h('span', {}, nameOf.get(id)));
+  const transfers = whoPaysWhom(people);
+  const paid = event.payments.reduce((sum, p) => sum + p.cents, 0);
+  const left = transfers.reduce((sum, t) => sum + t.cents, 0);
+  const bar = h('span', {});
+  bar.style.width = `${paid + left ? (paid / (paid + left)) * 100 : 0}%`;
+  const card = (title, extra, content) => h('section', { class: 'card flush' }, h('div', { class: 'card-head' }, h('h2', {}, title), extra), content);
+  const head = labels => h('thead', {}, h('tr', {}, labels.map(l => h('th', { class: l === 'Amount' ? 'num' : '' }, l || h('span', { class: 'sr' }, 'Action')))));
+  const nothing = (text, action) => h('div', { class: 'nothing' }, h('p', { class: 'muted' }, text), action);
+
+  const settle = card('Who pays whom', null, transfers.length
+    ? h('table', {}, head(['Person', 'Sends to', 'Amount', ...(editable ? [''] : [])]), h('tbody', {}, transfers.map(t => h('tr', {},
+      h('td', {}, who(t.from)), h('td', {}, who(t.to)), h('td', { class: 'num strong' }, formatMoney(t.cents)),
+      editable && h('td', { class: 'num' }, button('Mark paid', () => markPaid(event, t, nameOf), 'small', { 'aria-label': `Mark paid: ${nameOf.get(t.from)} to ${nameOf.get(t.to)}` }))))))
+    : nothing(event.expenses.length ? 'All settled. Nobody owes anything.' : 'Payments appear here once there are expenses.'));
+
+  const balances = card('Balances', editable && button('Edit people', () => editPeople(event), 'small'),
+    h('table', { class: 'no-head' }, h('tbody', {}, people.map(p => h('tr', {}, h('td', {}, who(p.id)),
+      h('td', { class: 'num' }, h('small', {}, `Paid ${formatMoney(p.paid)}`), h('small', {}, `Share ${formatMoney(p.share)}`)),
+      h('td', { class: 'num' }, h('strong', {}, p.balance ? formatMoney(Math.abs(p.balance)) : 'Settled'),
+        p.balance !== 0 && h('small', { class: p.balance > 0 ? 'good' : 'bad' }, p.balance > 0 ? 'gets back' : 'owes')))))));
+
+  const expenses = card('Expenses', event.expenses.length > 0 && h('span', { class: 'muted' }, plural(event.expenses.length, 'expense', 'expenses')),
+    event.expenses.length
+      ? h('table', {}, head(['For', 'Paid by', 'Date', 'Amount']), h('tbody', {}, [...event.expenses].sort((a, b) => b.date.localeCompare(a.date)).map(e => {
+        const sharers = e.shares.length === event.members.length ? 'everyone' : e.shares.map(s => nameOf.get(s.id)).join(', ');
+        const title = h('strong', {}, e.desc);
+        // The whole row can be clicked; the button inside is what the keyboard reaches.
+        return h('tr', editable ? { class: 'open', onclick: () => editExpense(event, e) } : {},
+          h('td', {}, h('div', { class: 'what' }, h('span', { class: 'pic', 'aria-hidden': 'true' }, picture(e.desc)),
+            h('span', { class: 'grow' }, editable ? button(title, () => {}, 'plain', { title: 'Edit expense' }) : title, h('small', {}, `Shared by ${sharers}`)))),
+          h('td', {}, nameOf.get(e.payer)), h('td', { class: 'when' }, showDay(e.date)), h('td', { class: 'num strong' }, formatMoney(e.cents)));
+      })))
+      : nothing(editable ? 'Food, fuel, tickets: add whatever someone paid for.' : 'No expenses have been added.',
+        editable && button([icon('plus'), 'Add the first expense'], () => editExpense(event), 'primary')));
+
+  const payments = event.payments.length > 0 && card('Payments made', null,
+    h('table', { class: 'no-head' }, h('tbody', {}, event.payments.map(p => h('tr', {},
+      h('td', {}, who(p.from)), h('td', { class: 'muted' }, `paid ${nameOf.get(p.to)}, ${showDay(p.date)}`), h('td', { class: 'num strong' }, formatMoney(p.cents)),
+      editable && h('td', { class: 'num' }, button('Undo', () => confirmUndo(event, p, nameOf), 'small')))))));
+
+  return [
+    h('header', { class: 'desk-head' },
+      h('div', { class: 'grow' }, h('h1', {}, event.name), h('p', { class: 'muted' }, `${editable ? 'Updated' : 'Read-only copy, updated'} ${showTime(event.updatedAt)}`)),
+      editable && h('div', { class: 'row' },
+        event.expenses.length > 0 && button([icon('file'), 'Download PDF'], () => printReport(event)),
+        button([icon('share'), 'Share'], () => share(event)),
+        button([icon('plus'), 'Add expense'], () => editExpense(event), 'accent'))),
+    h('div', { class: 'card stats' },
+      h('div', {}, h('p', { class: 'muted' }, 'Total spent'), h('p', { class: 'total' }, formatMoney(total))),
+      h('div', {}, h('p', { class: 'muted' }, 'Still to be paid'), h('p', { class: 'total' }, formatMoney(left)), h('div', { class: 'track' }, bar)),
+      h('div', {}, h('p', { class: 'muted' }, plural(event.members.length, 'person', 'people')), stack(event.members))),
+    !editable && transfers.length > 0 && checkNote(),
+    h('div', { class: 'cols' }, h('div', { class: 'col-money' }, settle, balances), h('div', { class: 'col-list' }, expenses, payments)),
+    editable && h('div', { class: 'delete-row' }, button('Delete event', () => confirmDelete(event), 'danger-text')),
+  ].filter(Boolean);
+}
+
+function deskDashboard(event, events) {
+  const unsaved = events.filter(needsBackup).length;
+  return [h('div', { class: 'desk' },
+    h('aside', { class: 'rail' },
+      h('a', { href: '#/', class: 'home', 'aria-label': 'බෙදමු, latest event' }, brand()),
+      button([icon('plus'), 'New event'], newEvent, 'accent'),
+      h('nav', { 'aria-label': 'Your events' }, events.map(e => {
+        const { total, people } = summarize(e);
+        const left = whoPaysWhom(people).length;
+        return h('a', { href: '#/e/' + e.id, ...(e.id === event.id ? { 'aria-current': 'page' } : {}) },
+          h('strong', {}, e.name), h('small', {}, h('span', {}, formatMoney(total)), h('span', {}, !e.expenses.length ? 'New' : left ? `${left} left` : 'Settled')));
+      })),
+      h('section', { class: `rail-backup${unsaved ? ' due' : ''}` },
+        h('strong', {}, unsaved ? 'Time for a backup' : 'Saved in this browser'),
+        h('p', { class: 'muted' }, unsaved ? `${plural(unsaved, 'event has', 'events have')} changed since your last one.` : 'Clearing browser data deletes your events, so keep a backup.'),
+        button('Download backup', backup, `small ${unsaved ? 'primary' : ''}`), restoreButton('small'))),
+    h('div', { class: 'desk-main' }, deskEvent(event, true)))];
+}
+
+const deskShared = event => [h('div', { class: 'desk-shared' },
+  h('header', { class: 'topnav' }, brand(), h('a', { href: '#/' }, 'Split your own expenses')), deskEvent(event, false))];
+
+// Builds a plain page for paper. The browser's print screen turns it into a PDF,
+// which keeps Sinhala and Tamil text correct without shipping a font.
+function printReport(event) {
+  if (typeof window.print !== 'function') return toast('This browser cannot make a PDF. Open the app in Chrome or Safari.');
+  const { total, people } = summarize(event);
+  const nameOf = new Map(event.members.map(m => [m.id, m.name]));
+  const transfers = whoPaysWhom(people);
+  const byDate = (a, b) => a.date.localeCompare(b.date);
+  // Columns whose heading starts with # hold amounts.
+  const table = (heads, rows) => h('table', {},
+    h('thead', {}, h('tr', {}, heads.map(x => h('th', { class: x[0] === '#' ? 'num' : '' }, x.replace('#', ''))))),
+    h('tbody', {}, rows.map(row => h('tr', {}, row.map((cell, i) => h('td', { class: heads[i][0] === '#' ? 'num' : heads[i] === 'Date' ? 'date' : '' }, cell))))));
+  const part = (title, content) => h('section', {}, h('h2', {}, title), content);
+  document.querySelector('.report')?.remove();
+  document.body.append(h('article', { class: 'report' },
+    h('h1', {}, event.name),
+    h('p', {}, `Total spent: ${formatMoney(total)} by ${plural(event.members.length, 'person', 'people')}. Updated ${showTime(event.updatedAt)}.`),
+    part('Who pays whom', transfers.length
+      ? table(['Person', 'Sends to', '#Amount'], transfers.map(t => [nameOf.get(t.from), nameOf.get(t.to), formatMoney(t.cents)]))
+      : h('p', {}, 'All settled. Nobody owes anything.')),
+    part('Balances', table(['Person', '#Paid', '#Share', '#Balance'], people.map(p => [nameOf.get(p.id), formatMoney(p.paid), formatMoney(p.share),
+      p.balance ? `${p.balance > 0 ? 'Gets back' : 'Owes'} ${formatMoney(Math.abs(p.balance))}` : 'Settled']))),
+    part('Expenses', table(['Date', 'For', 'Paid by', 'Shared by', '#Amount'], [...event.expenses].sort(byDate).map(e => [showDay(e.date), e.desc, nameOf.get(e.payer),
+      e.mode === 'exact' ? e.shares.map(s => `${nameOf.get(s.id)} (${formatMoney(s.cents)})`).join(', ')
+        : e.shares.length === event.members.length ? 'Everyone' : e.shares.map(s => nameOf.get(s.id)).join(', '),
+      formatMoney(e.cents)]))),
+    event.payments.length > 0 && part('Payments made', table(['Date', 'From', 'To', '#Amount'],
+      [...event.payments].sort(byDate).map(p => [showDay(p.date), nameOf.get(p.from), nameOf.get(p.to), formatMoney(p.cents)]))),
+    h('footer', {}, 'Made with ', h('span', { lang: 'si' }, 'බෙදමු'))));
+  toast('Choose "Save as PDF" on the next screen');
+  setTimeout(() => window.print(), 300);
 }
 
 function markPaid(event, t, nameOf) {
@@ -389,15 +569,16 @@ function editExpense(event, old) {
   }, 'danger-text');
 
   dialog({
-    title: old ? 'Edit expense' : 'Add expense', submit: 'Save expense',
+    side: true, title: old ? 'Edit expense' : 'Add expense', submit: 'Save expense',
     body: [
       h('label', { class: 'big-amount' }, h('span', { class: 'sr' }, 'Amount in rupees'), h('span', { 'aria-hidden': 'true' }, 'Rs'), amount),
-      field('What was it for?', desc), payer.el, field('Date', date), mode.el,
+      field('What was it for?', desc), privacyNote(), payer.el, field('Date', date), mode.el,
       h('fieldset', {}, h('legend', {}, 'Who shares it?'), rows.map(r => r.el)), status, remove],
     onSubmit: async () => {
       const cents = parseMoney(amount.value);
       const picked = rows.filter(r => r.check.checked);
       if (!desc.value.trim()) return 'Enter what it was for.';
+      if (hasLongNumber(desc.value)) return NUMBER_BLOCKED;
       if (!cents) return 'Enter an amount like 1500 or 1500.50.';
       if (!date.value) return 'Choose a date.';
       if (!picked.length) return 'Choose at least one person to share it.';
@@ -441,10 +622,11 @@ function editPeople(event) {
   dialog({
     title: 'Edit people', submit: 'Save people',
     body: [box, button('Add person', () => add(newId()).focus()),
-      h('p', { class: 'muted' }, 'New people are not added to past expenses. People already in an expense or payment cannot be removed.')],
+      h('p', { class: 'muted' }, 'New people are not added to past expenses. People already in an expense or payment cannot be removed.'), privacyNote()],
     onSubmit: async () => {
       const members = rows.map(r => ({ id: r.id, name: r.input.value.trim() })).filter(m => m.name || isUsed(event, m.id));
       if (members.some(m => !m.name)) return 'Everyone needs a name.';
+      if (members.some(m => hasLongNumber(m.name))) return NUMBER_BLOCKED;
       if (members.length < 2) return 'Keep at least two people.';
       if (new Set(members.map(m => m.name.toLowerCase())).size !== members.length) return 'Two people have the same name.';
       await change(event.id, ev => {
@@ -482,12 +664,14 @@ let renderCount = 0;
 async function render() {
   const mine = ++renderCount;
   const hash = location.hash;
-  let title = 'බෙදමු', page;
+  const desk = wide.matches;
+  let title = 'බෙදමු', page, full = false;
   if (hash.startsWith('#v=')) {
     try {
       const event = await decodeShare(hash.slice(3));
       title = event.name;
-      page = eventPage(event, false);
+      page = desk ? deskShared(event) : eventPage(event, false);
+      full = desk;
     } catch (err) {
       console.warn(err);
       page = message('This link does not work', 'It may have been cut off when it was sent, or your browser may be too old. Ask the organizer to send it again.');
@@ -495,9 +679,13 @@ async function render() {
   } else {
     try {
       const id = /^#\/e\/([\w-]+)$/.exec(hash)?.[1];
-      const event = id && await getEvent(id);
+      const events = desk ? (await allEvents()).sort((a, b) => b.updatedAt - a.updatedAt) : [];
+      // Wide windows have no separate list page, so open the latest event.
+      const event = id ? await getEvent(id) : events[0];
+      if (event && !id && mine === renderCount) history.replaceState(null, '', '#/e/' + event.id);
       if (event) title = event.name;
-      page = !id ? await homePage() : event ? eventPage(event, true)
+      full = desk && !!(event || !id);
+      page = full ? (event ? deskDashboard(event, events) : deskLanding()) : !id ? await homePage() : event ? eventPage(event, true)
         : message('Event not found', 'It is not saved in this browser. It may have been deleted, or made on another device.');
     } catch (err) {
       console.error(err);
@@ -505,7 +693,9 @@ async function render() {
     }
   }
   if (mine !== renderCount) return; // a newer render has started
+  document.querySelector('.report')?.remove();
   document.title = title;
+  app.className = full ? 'full' : '';
   app.replaceChildren(...page.filter(Boolean));
 }
 
@@ -516,6 +706,7 @@ addEventListener('hashchange', () => {
   scrollTo(0, 0);
 });
 onOtherTabChange(render);
+wide.addEventListener('change', render);
 render();
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(console.warn);

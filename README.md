@@ -30,6 +30,8 @@ Run the tests with `node --test`.
 
 - Anyone with a share link can see that event. A sent link cannot be cancelled.
 - A link shows the event as it was when shared. Send a new one after changes.
-- Clearing browser data deletes events. Use **Download backup**.
+- Events stay after a refresh or restart. Clearing browser data deletes them, so use **Download backup**.
+- **PDF** opens the browser's print screen. Choose **Save as PDF** there.
+- Don't enter card, bank account or PIN numbers. The app blocks text with 10 or more digits in a row, but that won't catch everything.
 - Avoid moving the site to a new address: saved events belong to the old address, so back up first.
 - Sites under the same `YOUR-NAME.github.io` share browser storage, so only host code you trust there.

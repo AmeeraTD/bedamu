@@ -1,7 +1,7 @@
 // Run with: node --test
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseMoney, formatMoney, splitEqual, summarize, whoPaysWhom, cleanEvent, encodeShare, decodeShare } from './core.js';
+import { hasLongNumber, parseMoney, formatMoney, splitEqual, summarize, whoPaysWhom, cleanEvent, encodeShare, decodeShare } from './core.js';
 
 const sample = () => ({
   id: 'ev1', name: 'Ella trip 🚂', updatedAt: 1700000000000,
@@ -20,6 +20,11 @@ test('money parsing and formatting', () => {
   for (const bad of ['', 'abc', '-5', '1.234', '1e5']) assert.equal(parseMoney(bad), null);
   assert.equal(formatMoney(123456789), 'Rs 1,234,567.89');
   assert.equal(formatMoney(-5), '-Rs 0.05');
+});
+
+test('card and account numbers are spotted, normal text is not', () => {
+  for (const bad of ['4111 1111 1111 1111', 'pay 4111-1111-1111-1111 pls', 'acc 1234567890', '077 123 4567']) assert.ok(hasLongNumber(bad), bad);
+  for (const ok of ['Room 204', 'Van 2026-12-28', 'Dec 2026-12-01 - 2026-12-05', 'Bill 123456', 'නිමල්']) assert.ok(!hasLongNumber(ok), ok);
 });
 
 test('equal split never loses a cent', () => {
