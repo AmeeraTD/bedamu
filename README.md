@@ -1,4 +1,4 @@
-# Bedamu
+# බෙදමු
 
 Split trip and event expenses in rupees (LKR). No account, no limits, no server.
 Events are saved in the organizer's browser. Friends open a read-only link that contains the event itself.

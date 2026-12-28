@@ -125,7 +125,7 @@ async function homePage() {
   const file = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: () => restore(file) });
   const create = () => button([icon('plus'), 'New event'], newEvent, 'accent');
   return [
-    h('div', { class: 'bar' }, h('span', { class: 'brand' }, h('img', { src: 'icon.svg', alt: '', width: 32, height: 32 }), 'Bedamu')),
+    h('div', { class: 'bar' }, h('span', { class: 'brand' }, h('img', { src: 'icon.svg', alt: '', width: 32, height: 32 }), h('span', { lang: 'si' }, 'බෙදමු'))),
     h('header', { class: 'hero' },
       h('h1', {}, events.length ? 'Your events' : 'Share the costs, settle in rupees'),
       h('p', {}, events.length
@@ -210,7 +210,7 @@ async function restore(input) {
     events = data.events.map(cleanEvent);
   } catch {
     input.value = '';
-    return toast('That file is not a valid Bedamu backup');
+    return toast('That file is not a valid බෙදමු backup');
   }
   try {
     const saved = await importEvents(events);
@@ -313,7 +313,7 @@ function eventPage(event, editable) {
   return [
     h('div', { class: 'bar' },
       editable ? h('a', { href: '#/', class: 'back' }, icon('back'), 'All events')
-        : h('span', { class: 'brand' }, h('img', { src: 'icon.svg', alt: '', width: 32, height: 32 }), 'Bedamu'),
+        : h('span', { class: 'brand' }, h('img', { src: 'icon.svg', alt: '', width: 32, height: 32 }), h('span', { lang: 'si' }, 'බෙදමු')),
       editable && button([icon('share'), 'Share'], () => share(event))),
     h('div', { class: 'layout' },
       h('div', { class: 'side' },
@@ -482,7 +482,7 @@ let renderCount = 0;
 async function render() {
   const mine = ++renderCount;
   const hash = location.hash;
-  let title = 'Bedamu', page;
+  let title = 'බෙදමු', page;
   if (hash.startsWith('#v=')) {
     try {
       const event = await decodeShare(hash.slice(3));

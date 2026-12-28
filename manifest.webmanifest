@@ -1,6 +1,6 @@
 {
-  "name": "Bedamu",
-  "short_name": "Bedamu",
+  "name": "බෙදමු",
+  "short_name": "බෙදමු",
   "description": "Split expenses in rupees. No account, no limits.",
   "start_url": "./",
   "scope": "./",
