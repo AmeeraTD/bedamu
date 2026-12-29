@@ -199,6 +199,19 @@ textarea, input:not([type=checkbox], [type=radio]) { width: 100%; min-width: 0; 
 .backup.due { background: var(--note); }
 button.link { display: inline; min-height: 0; padding: 4px 0; background: none; color: var(--main); font-size: inherit; text-decoration: underline; }
 
+/* Phones: circle above the name in the payment table, so names stay on one line.
+   Names break only at spaces; a single very long word ends with "…". */
+@media (max-width: 599px) {
+  .panel :is(th, td) { padding-inline: 4px; }
+  .panel :is(th, td):first-child { padding-left: 14px; }
+  .panel :is(th, td):last-child { padding-right: 14px; }
+  .panel td:not(.num) { width: 50%; max-width: 0; }
+  .panel td.num { width: 1%; }
+  .panel td .who { flex-direction: column; align-items: flex-start; gap: 4px; }
+  .panel td .who > :last-child { max-width: 100%; overflow: hidden; overflow-wrap: normal; text-overflow: ellipsis; }
+}
+@media (max-width: 340px) { .panel td .small .icon { display: none; } }
+
 /* Desktop layout: app.js uses these pages from 1100px up */
 main.full { max-width: none; padding: 0; }
 .full .card { border-radius: 16px; border: 1px solid var(--line); box-shadow: none; }
