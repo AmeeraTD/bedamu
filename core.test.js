@@ -1,7 +1,7 @@
 // Run with: node --test
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { hasLongNumber, parseMoney, formatMoney, splitEqual, summarize, whoPaysWhom, cleanEvent, encodeShare, decodeShare } from './core.js';
+import { hasLongNumber, parseMoney, formatMoney, splitEqual, summarize, whoPaysWhom, messageText, cleanEvent, encodeShare, decodeShare } from './core.js';
 
 const sample = () => ({
   id: 'ev1', name: 'Ella trip 🚂', updatedAt: 1700000000000,
@@ -50,6 +50,13 @@ test('balances sum to zero and transfers clear them', () => {
     event.payments = transfers;
     assert.ok(summarize(event).people.every(p => p.balance === 0));
   }
+});
+
+test('chat message lists every payment', () => {
+  assert.equal(messageText(sample()), [
+    'Ella trip 🚂', 'Total spent: Rs 150.00', '',
+    'Priya → Nimal: Rs 41.66', 'Priya → කසුන්: Rs 16.67'].join('\n'));
+  assert.match(messageText({ ...sample(), expenses: [], payments: [] }), /All settled/);
 });
 
 test('share link round trip keeps every number and name', async () => {

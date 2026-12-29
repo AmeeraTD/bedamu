@@ -71,6 +71,14 @@ export function whoPaysWhom(people) {
   return out;
 }
 
+// Plain text for a chat app: who sends money to whom.
+export function messageText(event) {
+  const { total, people } = summarize(event);
+  const nameOf = new Map(event.members.map(m => [m.id, m.name]));
+  const lines = whoPaysWhom(people).map(t => `${nameOf.get(t.from)} → ${nameOf.get(t.to)}: ${formatMoney(t.cents)}`);
+  return [event.name, `Total spent: ${formatMoney(total)}`, '', ...(lines.length ? lines : ['All settled. Nobody owes anything.'])].join('\n');
+}
+
 // ---------- Validation: backups and links are untrusted input ----------
 
 const fail = msg => { throw new Error(msg); };

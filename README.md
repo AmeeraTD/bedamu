@@ -24,6 +24,8 @@ Run the tests with `node --test`.
 - `core.js`: money, splitting, balances and share links
 - `store.js`: saving in the browser
 - `app.js`, `style.css`: screens
+- `preview.png`: the picture chat apps show for a link. If the site moves, update its address in `index.html`.
+- `.github/workflows/test.yml`: runs the tests on GitHub after every push
 - `sw.js`: offline support. If you add or rename a file, update its list and raise the cache version.
 
 ## Good to know

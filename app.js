@@ -1,4 +1,4 @@
-import { newId, hasLongNumber, parseMoney, formatMoney, splitEqual, summarize, whoPaysWhom, cleanEvent, encodeShare, decodeShare } from './core.js';
+import { newId, hasLongNumber, parseMoney, formatMoney, splitEqual, summarize, whoPaysWhom, messageText, cleanEvent, encodeShare, decodeShare } from './core.js';
 import { allEvents, getEvent, putEvent, removeEvent, changeEvent, importEvents, onOtherTabChange } from './store.js';
 
 const app = document.getElementById('app');
@@ -19,7 +19,7 @@ function h(tag, props = {}, ...children) {
   return el;
 }
 const ICONS = {
-  plus: 'M12 5v14M5 12h14', alert: 'M12 4l9 16H3zM12 10v4M12 17v.1', back: 'M15 5l-7 7 7 7', close: 'M6 6l12 12M18 6L6 18', check: 'M5 12.5l4.5 4.5L19 7.5',
+  plus: 'M12 5v14M5 12h14', edit: 'M4 20l1-4.5L16 4.5l3.5 3.5L8.5 19z', copy: 'M9 9h11v11H9zM5 15H4V4h11v1', alert: 'M12 4l9 16H3zM12 10v4M12 17v.1', back: 'M15 5l-7 7 7 7', close: 'M6 6l12 12M18 6L6 18', check: 'M5 12.5l4.5 4.5L19 7.5',
   file: 'M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6', share: 'M12 15V4M8 7.5L12 3.5l4 4M5 12v7h14v-7', arrow: 'M5 12h14M13 6l6 6-6 6', lock: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3',
 };
 function icon(name) {
@@ -245,6 +245,33 @@ const confirmUndo = (event, p, nameOf) => dialog({
   body: h('p', {}, `${formatMoney(p.cents)} from ${nameOf.get(p.from)} to ${nameOf.get(p.to)} will count as unpaid again.`),
   onSubmit: () => change(event.id, ev => { ev.payments = ev.payments.filter(x => x.id !== p.id); }),
 });
+function renameEvent(event) {
+  const name = h('input', { maxLength: 80, value: event.name, autofocus: true });
+  dialog({
+    title: 'Rename event', submit: 'Save name', body: [field('Event name', name), privacyNote()],
+    onSubmit: () => {
+      const next = name.value.trim();
+      if (!next) return 'Enter an event name.';
+      if (hasLongNumber(next)) return NUMBER_BLOCKED;
+      if (next !== event.name) return change(event.id, ev => { ev.name = next; });
+    },
+  });
+}
+const renameButton = event => button(icon('edit'), () => renameEvent(event), 'round rename', { 'aria-label': 'Rename event', title: 'Rename event' });
+
+async function copyMessage(event) {
+  const message = messageText(event);
+  try {
+    await navigator.clipboard.writeText(message);
+    toast('Message copied. Paste it into your chat.');
+  } catch {
+    // Some browsers block copying, so show the text to copy by hand.
+    const box = h('textarea', { readOnly: true, rows: 8, value: message, onfocus: () => box.select() });
+    dialog({ title: 'Copy this message', submit: 'Done', body: field('Message', box), onSubmit: () => {} });
+  }
+}
+const copyButton = (event, cls = '') => button([icon('copy'), 'Copy as message'], () => copyMessage(event), cls);
+
 const confirmDelete = event => dialog({
   title: 'Are you sure?', submit: 'Yes, delete', danger: true,
   body: h('p', {}, 'You are about to delete ', h('strong', {}, event.name), ` with ${plural(event.members.length, 'person', 'people')} and ${plural(event.expenses.length, 'expense', 'expenses')}. This cannot be undone.`),
@@ -280,6 +307,7 @@ function eventPage(event, editable) {
           h('tbody', {}, transfers.map(t => h('tr', {}, h('td', {}, who(t.from)), h('td', {}, who(t.to)),
             h('td', { class: 'num' }, h('div', { class: 'amount' }, h('strong', {}, formatMoney(t.cents)),
               editable && button([icon('check'), 'Mark paid'], () => markPaid(event, t, nameOf), 'small')))))))),
+    editable && transfers.length > 0 && h('div', { class: 'row' }, copyButton(event)),
     event.payments.length > 0 && h('section', {}, h('h2', {}, 'Payments made'),
       h('ul', { class: 'card flush lines' }, event.payments.map(p => h('li', { class: 'line' },
         h('span', { class: 'pic ok', 'aria-hidden': 'true' }, icon('check')),
@@ -341,7 +369,7 @@ function eventPage(event, editable) {
     h('div', { class: 'layout' },
       h('div', { class: 'side' },
         h('header', { class: 'hero' },
-          h('h1', {}, event.name),
+          h('div', { class: 'title-row' }, h('h1', {}, event.name), editable && renameButton(event)),
           h('p', { class: 'total' }, formatMoney(total)),
           h('p', {}, `spent by ${plural(event.members.length, 'person', 'people')}`),
           stack(event.members),
@@ -410,7 +438,7 @@ function deskEvent(event, editable) {
   const head = labels => h('thead', {}, h('tr', {}, labels.map(l => h('th', { class: l === 'Amount' ? 'num' : '' }, l || h('span', { class: 'sr' }, 'Action')))));
   const nothing = (text, action) => h('div', { class: 'nothing' }, h('p', { class: 'muted' }, text), action);
 
-  const settle = card('Who pays whom', null, transfers.length
+  const settle = card('Who pays whom', editable && transfers.length > 0 && copyButton(event, 'small'), transfers.length
     ? h('table', {}, head(['Person', 'Sends to', 'Amount', ...(editable ? [''] : [])]), h('tbody', {}, transfers.map(t => h('tr', {},
       h('td', {}, who(t.from)), h('td', {}, who(t.to)), h('td', { class: 'num strong' }, formatMoney(t.cents)),
       editable && h('td', { class: 'num' }, button('Mark paid', () => markPaid(event, t, nameOf), 'small', { 'aria-label': `Mark paid: ${nameOf.get(t.from)} to ${nameOf.get(t.to)}` }))))))
@@ -443,7 +471,7 @@ function deskEvent(event, editable) {
 
   return [
     h('header', { class: 'desk-head' },
-      h('div', { class: 'grow' }, h('h1', {}, event.name), h('p', { class: 'muted' }, `${editable ? 'Updated' : 'Read-only copy, updated'} ${showTime(event.updatedAt)}`)),
+      h('div', { class: 'grow' }, h('div', { class: 'title-row' }, h('h1', {}, event.name), editable && renameButton(event)), h('p', { class: 'muted' }, `${editable ? 'Updated' : 'Read-only copy, updated'} ${showTime(event.updatedAt)}`)),
       editable && h('div', { class: 'row' },
         event.expenses.length > 0 && button([icon('file'), 'Download PDF'], () => printReport(event)),
         button([icon('share'), 'Share'], () => share(event)),
