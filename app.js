@@ -435,13 +435,14 @@ function deskEvent(event, editable) {
   const bar = h('span', {});
   bar.style.width = `${paid + left ? (paid / (paid + left)) * 100 : 0}%`;
   const card = (title, extra, content) => h('section', { class: 'card flush' }, h('div', { class: 'card-head' }, h('h2', {}, title), extra), content);
-  const head = labels => h('thead', {}, h('tr', {}, labels.map(l => h('th', { class: l === 'Amount' ? 'num' : '' }, l || h('span', { class: 'sr' }, 'Action')))));
+  const head = labels => h('thead', {}, h('tr', {}, labels.map(l => h('th', { class: l === 'Amount' ? 'num' : '' }, l))));
   const nothing = (text, action) => h('div', { class: 'nothing' }, h('p', { class: 'muted' }, text), action);
 
   const settle = card('Who pays whom', editable && transfers.length > 0 && copyButton(event, 'small'), transfers.length
-    ? h('table', {}, head(['Person', 'Sends to', 'Amount', ...(editable ? [''] : [])]), h('tbody', {}, transfers.map(t => h('tr', {},
-      h('td', {}, who(t.from)), h('td', {}, who(t.to)), h('td', { class: 'num strong' }, formatMoney(t.cents)),
-      editable && h('td', { class: 'num' }, button('Mark paid', () => markPaid(event, t, nameOf), 'small', { 'aria-label': `Mark paid: ${nameOf.get(t.from)} to ${nameOf.get(t.to)}` }))))))
+    ? h('table', {}, head(['Person', 'Sends to', 'Amount']), h('tbody', {}, transfers.map(t => h('tr', {},
+      h('td', {}, who(t.from)), h('td', {}, who(t.to)),
+      h('td', { class: 'num' }, h('div', { class: 'amount' }, h('strong', {}, formatMoney(t.cents)),
+        editable && button('Mark paid', () => markPaid(event, t, nameOf), 'small', { 'aria-label': `Mark paid: ${nameOf.get(t.from)} to ${nameOf.get(t.to)}` })))))))
     : nothing(event.expenses.length ? 'All settled. Nobody owes anything.' : 'Payments appear here once there are expenses.'));
 
   const balances = card('Balances', editable && button('Edit people', () => editPeople(event), 'small'),

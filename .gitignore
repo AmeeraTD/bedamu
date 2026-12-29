@@ -1,3 +1,6 @@
 .claude/
 node_modules/
 bedamu-backup-*.json
+test-results/
+playwright-report/
+_site/

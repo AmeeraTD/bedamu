@@ -2,5 +2,12 @@
   "name": "bedamu",
   "private": true,
   "type": "module",
-  "scripts": { "test": "node --test" }
+  "scripts": {
+    "start": "node dev-server.js",
+    "test": "node --test",
+    "test:screens": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1"
+  }
 }

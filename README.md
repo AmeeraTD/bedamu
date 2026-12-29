@@ -3,21 +3,26 @@
 Split trip and event expenses in rupees (LKR). No account, no limits, no server.
 Events are saved in the organizer's browser. Friends open a read-only link that contains the event itself.
 
-## Put it online with GitHub Pages
+## Changing the app
 
-1. Create a public repository on GitHub.
-2. Upload every file in this folder to it.
-3. Open **Settings > Pages**, choose **Deploy from a branch**, then `main` and `/ (root)`, and save.
-4. After a minute or two the site is at `https://YOUR-NAME.github.io/YOUR-REPO/`.
+`main` is what people use, so changes never go straight to it.
+
+1. Start a branch: `git switch -c my-change`
+2. Try it: `node dev-server.js`, then open http://localhost:5173
+3. Test it: `node --test` for the calculations, `npm run test:screens` for the screens
+4. Commit, push, and open a pull request on GitHub.
+5. When **Calculations** and **Screens** are green, merge. The website updates by itself a few minutes later.
+
+If a test fails, nothing is published and the old version stays up.
+To undo a change that is already live, open its pull request on GitHub, choose **Revert**, and merge that.
 
 Never upload a backup file to the repository. It contains your events.
 
 ## Run it on your computer
 
-Needs Node.js. Run `node dev-server.js`, then open http://localhost:5173.
+Needs Node.js. The app itself has no packages to install. Only the screen tests do: run `npm install` once.
+On Windows they use the Edge that is already installed.
 Opening `index.html` by double-clicking does not work, because browsers block modules on `file://`.
-
-Run the tests with `node --test`.
 
 ## Files
 
@@ -25,7 +30,8 @@ Run the tests with `node --test`.
 - `store.js`: saving in the browser
 - `app.js`, `style.css`: screens
 - `preview.png`: the picture chat apps show for a link. If the site moves, update its address in `index.html`.
-- `.github/workflows/test.yml`: runs the tests on GitHub after every push
+- `core.test.js`, `screens/`: the tests
+- `.github/workflows/site.yml`: tests every change and publishes the website
 - `sw.js`: offline support. If you add or rename a file, update its list and raise the cache version.
 
 ## Good to know
